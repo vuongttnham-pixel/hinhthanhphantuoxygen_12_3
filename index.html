@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mô phỏng hình thành liên kết phân tử Oxygen</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #f3f4f6;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        canvas {
+            background-color: #ffffff;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border-radius: 0.5rem;
+            max-width: 100%;
+            height: auto;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div class="max-w-4xl w-full bg-white rounded-xl shadow-lg p-6 md:p-8">
+        <h1 class="text-2xl md:text-3xl font-bold text-gray-800 text-center mb-2">
+            Mô Phỏng Sự Hình Thành Liên Kết Cộng Hóa Trị
+        </h1>
+        <h2 class="text-xl text-blue-600 text-center font-semibold mb-6">
+            Phân tử Oxygen (O₂)
+        </h2>
+
+        <!-- Canvas Container -->
+        <div class="flex justify-center mb-6">
+            <canvas id="simCanvas" width="800" height="400"></canvas>
+        </div>
+
+        <!-- Controls -->
+        <div class="flex justify-center gap-4 mb-8">
+            <button id="startBtn" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow transition-colors flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+                </svg>
+                Mô phỏng
+            </button>
+            <button id="resetBtn" class="px-6 py-2.5 bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold rounded-lg shadow transition-colors flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" />
+                </svg>
+                Làm lại
+            </button>
+        </div>
+
+        <!-- Explanation Panel -->
+        <div class="bg-blue-50 rounded-lg p-5 border border-blue-100">
+            <h3 class="text-lg font-bold text-gray-800 mb-2">Giải thích hiện tượng:</h3>
+            <ul class="list-disc list-inside text-gray-700 space-y-2">
+                <li>Nguyên tử Oxygen (O) thuộc nhóm VIA, có <strong>6 electron ở lớp ngoài cùng</strong>.</li>
+                <li>Để đạt được cấu hình electron bền vững của khí hiếm (8 electron lớp ngoài cùng), hai nguyên tử Oxygen tiến lại gần nhau.</li>
+                <li>Mỗi nguyên tử <strong>góp chung 2 electron</strong>, tạo thành <strong>2 cặp electron dùng chung</strong>.</li>
+                <li>Phân tử O₂ được hình thành với liên kết đôi (O=O), lúc này mỗi nguyên tử đều có đủ 8 electron xung quanh nó.</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Handle high DPI displays for crisp rendering
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.scale(dpr, dpr);
+        
+        // Logical dimensions
+        const W = rect.width;
+        const H = rect.height;
+
+        // Animation State
+        let progress = 0; // 0 to 1
+        let isAnimating = false;
+        let animationStartTime = 0;
+        const ANIMATION_DURATION = 2500; // 2.5 seconds
+
+        // Constants for drawing
+        const CENTER_Y = H / 2 + 10;
+        const R_NUCLEUS = 28;
+        const R_INNER = 65;
+        const R_OUTER = 130;
+        const R_ELECTRON = 7;
+
+        // Positions
+        const START_X_LEFT = W * 0.25;
+        const START_X_RIGHT = W * 0.75;
+        // Final positions so they overlap appropriately (Distance < 2 * R_OUTER)
+        const END_X_LEFT = W / 2 - 70;
+        const END_X_RIGHT = W / 2 + 70;
+
+        // Easing function (Ease In Out Cubic)
+        function easeInOut(t) {
+            return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        }
+
+        // Draw a single electron
+        function drawElectron(x, y) {
+            ctx.beginPath();
+            ctx.arc(x, y, R_ELECTRON, 0, Math.PI * 2);
+            
+            // Gradient for 3D sphere effect
+            let grad = ctx.createRadialGradient(x - 2, y - 2, 1, x, y, R_ELECTRON);
+            grad.addColorStop(0, '#60a5fa'); // light blue
+            grad.addColorStop(1, '#1d4ed8'); // dark blue
+            
+            ctx.fillStyle = grad;
+            ctx.fill();
+            
+            // Subtle border
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = '#1e3a8a';
+            ctx.stroke();
+        }
+
+        // Draw nucleus with text
+        function drawNucleus(x, y) {
+            ctx.beginPath();
+            ctx.arc(x, y, R_NUCLEUS, 0, Math.PI * 2);
+            
+            let grad = ctx.createRadialGradient(x - 5, y - 5, 2, x, y, R_NUCLEUS);
+            grad.addColorStop(0, '#f87171'); // light red
+            grad.addColorStop(1, '#b91c1c'); // dark red
+            
+            ctx.fillStyle = grad;
+            ctx.fill();
+            
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 20px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('+8', x, y + 2); // slight offset for vertical center
+        }
+
+        // Draw electron shell (orbit)
+        function drawShell(x, y, radius) {
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.strokeStyle = '#93c5fd'; // blue-300
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+
+        function drawFrame(timestamp) {
+            if (isAnimating) {
+                if (!animationStartTime) animationStartTime = timestamp;
+                let elapsed = timestamp - animationStartTime;
+                progress = Math.min(elapsed / ANIMATION_DURATION, 1);
+                
+                if (progress === 1) {
+                    isAnimating = false;
+                }
+            }
+
+            // Clear Canvas
+            ctx.clearRect(0, 0, W, H);
+
+            // Calculate current interpolated value
+            let p = easeInOut(progress);
+
+            // Current center positions of the atoms
+            let cxLeft = START_X_LEFT + (END_X_LEFT - START_X_LEFT) * p;
+            let cxRight = START_X_RIGHT + (END_X_RIGHT - START_X_RIGHT) * p;
+
+            // --- DRAW BACKGROUND ELEMENTS (Shells & Labels) ---
+
+            // Shells - Left Atom
+            drawShell(cxLeft, CENTER_Y, R_INNER);
+            drawShell(cxLeft, CENTER_Y, R_OUTER);
+            // Shells - Right Atom
+            drawShell(cxRight, CENTER_Y, R_INNER);
+            drawShell(cxRight, CENTER_Y, R_OUTER);
+
+            // "O" Labels below atoms
+            ctx.fillStyle = '#4b5563';
+            ctx.font = 'bold 24px Arial';
+            ctx.fillText('O', cxLeft, CENTER_Y + R_OUTER + 40);
+            ctx.fillText('O', cxRight, CENTER_Y + R_OUTER + 40);
+
+            // Plus sign between atoms (fades out)
+            if (p < 0.6) {
+                ctx.globalAlpha = 1 - (p / 0.6);
+                ctx.fillStyle = '#6b7280';
+                ctx.font = 'bold 36px Arial';
+                ctx.fillText('+', W / 2, CENTER_Y);
+                ctx.globalAlpha = 1.0;
+            }
+
+            // Arrow indicating process (fades out)
+            if (p > 0.1 && p < 0.8) {
+                let arrowAlpha = Math.sin((p - 0.1) / 0.7 * Math.PI); // Pulse opacity
+                ctx.globalAlpha = arrowAlpha * 0.5;
+                
+                // Draw large arrow in the middle
+                ctx.beginPath();
+                ctx.moveTo(W/2 - 20, CENTER_Y - 80);
+                ctx.lineTo(W/2 + 20, CENTER_Y - 80);
+                ctx.lineTo(W/2 + 10, CENTER_Y - 90);
+                ctx.moveTo(W/2 + 20, CENTER_Y - 80);
+                ctx.lineTo(W/2 + 10, CENTER_Y - 70);
+                ctx.strokeStyle = '#3b82f6';
+                ctx.lineWidth = 4;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.stroke();
+                
+                ctx.globalAlpha = 1.0;
+            }
+
+            // --- DRAW NUCLEI ---
+            drawNucleus(cxLeft, CENTER_Y);
+            drawNucleus(cxRight, CENTER_Y);
+
+            // --- DRAW ELECTRONS ---
+
+            // 1. Inner Shell Electrons (They just move with the nucleus)
+            // Left inner
+            drawElectron(cxLeft, CENTER_Y - R_INNER);
+            drawElectron(cxLeft, CENTER_Y + R_INNER);
+            // Right inner
+            drawElectron(cxRight, CENTER_Y - R_INNER);
+            drawElectron(cxRight, CENTER_Y + R_INNER);
+
+            // 2. Unshared Outer Shell Electrons (Rotate slightly and follow nucleus)
+            // Left atom (4 unshared): placed leftwards
+            const leftUnsharedAngles = [Math.PI/2, Math.PI*5/6, Math.PI*7/6, -Math.PI/2]; // Bottom, Bottom-Left, Top-Left, Top
+            leftUnsharedAngles.forEach(angle => {
+                // Add a small rotation effect during animation
+                let currentAngle = angle + (0.2 * p); 
+                drawElectron(cxLeft + R_OUTER * Math.cos(currentAngle), CENTER_Y + R_OUTER * Math.sin(currentAngle));
+            });
+
+            // Right atom (4 unshared): placed rightwards
+            const rightUnsharedAngles = [Math.PI/2, Math.PI/6, -Math.PI/6, -Math.PI/2]; // Bottom, Bottom-Right, Top-Right, Top
+            rightUnsharedAngles.forEach(angle => {
+                let currentAngle = angle - (0.2 * p);
+                drawElectron(cxRight + R_OUTER * Math.cos(currentAngle), CENTER_Y + R_OUTER * Math.sin(currentAngle));
+            });
+
+            // 3. Shared Electrons (Complex path: from outer shell to specific overlap box)
+            
+            // Define global final positions for the 4 shared electrons (forming a 2x2 grid)
+            const sharedFinalCenter = { x: W / 2, y: CENTER_Y };
+            const offset = 14;
+            const finalSharedCoords = [
+                { x: sharedFinalCenter.x - offset, y: sharedFinalCenter.y - offset }, // Left Top
+                { x: sharedFinalCenter.x - offset, y: sharedFinalCenter.y + offset }, // Left Bottom
+                { x: sharedFinalCenter.x + offset, y: sharedFinalCenter.y - offset }, // Right Top
+                { x: sharedFinalCenter.x + offset, y: sharedFinalCenter.y + offset }  // Right Bottom
+            ];
+
+            // Left shared 1 (Top)
+            let ls1_startX = START_X_LEFT + R_OUTER * Math.cos(-Math.PI/12);
+            let ls1_startY = CENTER_Y + R_OUTER * Math.sin(-Math.PI/12);
+            drawElectron(ls1_startX + (finalSharedCoords[0].x - ls1_startX) * p, ls1_startY + (finalSharedCoords[0].y - ls1_startY) * p);
+
+            // Left shared 2 (Bottom)
+            let ls2_startX = START_X_LEFT + R_OUTER * Math.cos(Math.PI/12);
+            let ls2_startY = CENTER_Y + R_OUTER * Math.sin(Math.PI/12);
+            drawElectron(ls2_startX + (finalSharedCoords[1].x - ls2_startX) * p, ls2_startY + (finalSharedCoords[1].y - ls2_startY) * p);
+
+            // Right shared 1 (Top)
+            let rs1_startX = START_X_RIGHT + R_OUTER * Math.cos(Math.PI + Math.PI/12);
+            let rs1_startY = CENTER_Y + R_OUTER * Math.sin(Math.PI + Math.PI/12);
+            drawElectron(rs1_startX + (finalSharedCoords[2].x - rs1_startX) * p, rs1_startY + (finalSharedCoords[2].y - rs1_startY) * p);
+
+            // Right shared 2 (Bottom)
+            let rs2_startX = START_X_RIGHT + R_OUTER * Math.cos(Math.PI - Math.PI/12);
+            let rs2_startY = CENTER_Y + R_OUTER * Math.sin(Math.PI - Math.PI/12);
+            drawElectron(rs2_startX + (finalSharedCoords[3].x - rs2_startX) * p, rs2_startY + (finalSharedCoords[3].y - rs2_startY) * p);
+
+
+            // --- DRAW FINAL ANNOTATIONS (Dashed box & Text) ---
+            if (p > 0.8) {
+                // Fade in annotation
+                let alpha = (p - 0.8) * 5; 
+                ctx.globalAlpha = alpha;
+
+                // Dashed rectangle around shared electrons
+                ctx.beginPath();
+                ctx.setLineDash([6, 4]);
+                ctx.rect(sharedFinalCenter.x - 28, sharedFinalCenter.y - 32, 56, 64);
+                ctx.strokeStyle = '#ef4444'; // red-500
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+                ctx.setLineDash([]); // Reset line dash
+
+                // Text and Line
+                ctx.fillStyle = '#374151'; // gray-700
+                ctx.font = '16px Arial';
+                ctx.textAlign = 'center';
+                
+                // Text positioning
+                let textX = sharedFinalCenter.x + 80;
+                let textY = sharedFinalCenter.y - 120;
+                
+                ctx.fillText("Hai cặp electron", textX, textY);
+                ctx.fillText("dùng chung", textX, textY + 22);
+
+                // Line connecting text to box
+                ctx.beginPath();
+                ctx.moveTo(textX - 20, textY + 30);
+                ctx.lineTo(sharedFinalCenter.x + 10, sharedFinalCenter.y - 32);
+                ctx.strokeStyle = '#4b5563';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.globalAlpha = 1.0;
+            }
+
+            // Loop if animating
+            if (isAnimating) {
+                requestAnimationFrame(drawFrame);
+            }
+        }
+
+        // Button Event Listeners
+        document.getElementById('startBtn').addEventListener('click', () => {
+            if (!isAnimating && progress !== 1) {
+                isAnimating = true;
+                animationStartTime = 0; // reset to use next timestamp
+                requestAnimationFrame(drawFrame);
+            }
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            isAnimating = false;
+            progress = 0;
+            drawFrame(0); // Draw initial state immediately
+        });
+
+        // Initial draw
+        drawFrame(0);
+
+    </script>
+</body>
+</html>
